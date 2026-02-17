@@ -15,7 +15,13 @@ final class TVViewModel: ObservableObject {
 
     private var suppressVolumeWriteback = false
     private var pendingVolumeTask: Task<Void, Never>? = nil
+    private var pendingMuteTask: Task<Void, Never>? = nil
+    private var refreshTask: Task<Void, Never>? = nil
+    private var selectionTask: Task<Void, Never>? = nil
+    private var powerTask: Task<Void, Never>? = nil
     private var lastSelectedHost: String? = nil
+    private var refreshToken: UInt64 = 0
+    private var workItemsInFlight = 0
 
     var hasSelection: Bool { selectedDevice != nil }
 
@@ -37,16 +43,25 @@ final class TVViewModel: ObservableObject {
     }
 
     func refreshDevices() {
-        Task {
-            isWorking = true
-            defer { isWorking = false }
+        refreshTask?.cancel()
+        let token = nextRefreshToken()
+        refreshTask = Task {
+            beginWork()
+            defer {
+                endWork()
+                if refreshToken == token {
+                    refreshTask = nil
+                }
+            }
             do {
                 let previousSelection = selectedDeviceId
                 let firstPass = try await TVControl.listDevices(timeoutSeconds: 2.5)
+                guard !Task.isCancelled, refreshToken == token else { return }
                 let list: [TVDevice]
                 if firstPass.isEmpty {
                     // mDNS/Cast discovery can miss first pass when app just launched.
                     list = try await TVControl.listDevices(timeoutSeconds: 4.5)
+                    guard !Task.isCancelled, refreshToken == token else { return }
                 } else {
                     list = firstPass
                 }
@@ -81,6 +96,8 @@ final class TVViewModel: ObservableObject {
                     status = nil
                     statusText = devices.isEmpty ? "No Cast devices found." : "Select a device."
                 }
+            } catch is CancellationError {
+                return
             } catch {
                 status = nil
                 statusText = "Error: \(error.localizedDescription)"
@@ -89,17 +106,26 @@ final class TVViewModel: ObservableObject {
     }
 
     func selectionDidChange() {
+        pendingVolumeTask?.cancel()
+        pendingMuteTask?.cancel()
+        selectionTask?.cancel()
+
         guard let d = selectedDevice else {
             status = nil
             statusText = devices.isEmpty ? "No Cast devices found." : "Select a device."
             return
         }
         persistSelection(d)
-        Task {
-            isWorking = true
-            defer { isWorking = false }
+        selectionTask = Task {
+            beginWork()
+            defer {
+                endWork()
+                selectionTask = nil
+            }
             do {
                 try await refreshStatus(host: d.host)
+            } catch is CancellationError {
+                return
             } catch {
                 status = nil
                 statusText = "Error: \(error.localizedDescription)"
@@ -114,7 +140,8 @@ final class TVViewModel: ObservableObject {
 
     func mutedDidChange(_ newValue: Bool) {
         guard !suppressVolumeWriteback, let host = selectedDevice?.host else { return }
-        Task { await setMute(host: host, muted: newValue) }
+        pendingMuteTask?.cancel()
+        pendingMuteTask = Task { await setMute(host: host, muted: newValue) }
     }
 
     func nudgeVolume(deltaPercent: Double) {
@@ -124,14 +151,22 @@ final class TVViewModel: ObservableObject {
 
     func powerOn() {
         guard let host = selectedDevice?.host else { return }
-        Task {
-            isWorking = true
-            defer { isWorking = false }
+        powerTask?.cancel()
+        powerTask = Task {
+            beginWork()
+            defer {
+                endWork()
+                powerTask = nil
+            }
             do {
                 statusText = "Powering on…"
                 _ = try await TVControl.setPower(host: host, state: "on", timeoutSeconds: 4.0)
+                guard !Task.isCancelled else { return }
                 try? await Task.sleep(nanoseconds: 700_000_000)
+                guard !Task.isCancelled else { return }
                 try await refreshStatus(host: host)
+            } catch is CancellationError {
+                return
             } catch {
                 statusText = "Error: \(error.localizedDescription)"
             }
@@ -140,14 +175,20 @@ final class TVViewModel: ObservableObject {
 
     func powerOff() {
         guard let host = selectedDevice?.host else { return }
-        Task {
-            isWorking = true
-            defer { isWorking = false }
+        powerTask?.cancel()
+        powerTask = Task {
+            beginWork()
+            defer {
+                endWork()
+                powerTask = nil
+            }
             do {
                 statusText = "Powering off…"
                 _ = try await TVControl.setPower(host: host, state: "off", timeoutSeconds: 4.0)
                 status = nil
                 statusText = "Power off sent."
+            } catch is CancellationError {
+                return
             } catch {
                 statusText = "Error: \(error.localizedDescription)"
             }
@@ -183,15 +224,18 @@ final class TVViewModel: ObservableObject {
         pendingVolumeTask = Task {
             // Debounce slider drags.
             try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            guard selectedDevice?.host == host else { return }
             await setVolume(host: host, percent: percent)
         }
     }
 
     private func setVolume(host: String, percent: Double) async {
-        isWorking = true
-        defer { isWorking = false }
+        beginWork()
+        defer { endWork() }
         do {
             let st = try await TVControl.setVolume(host: host, percent: percent, timeoutSeconds: 3.0)
+            guard !Task.isCancelled, selectedDevice?.host == host else { return }
             status = st
             statusText = ""
             if let level = st.volumeLevel {
@@ -208,16 +252,19 @@ final class TVViewModel: ObservableObject {
                     suppressVolumeWriteback = false
                 }
             }
+        } catch is CancellationError {
+            return
         } catch {
             statusText = "Error: \(error.localizedDescription)"
         }
     }
 
     private func setMute(host: String, muted: Bool) async {
-        isWorking = true
-        defer { isWorking = false }
+        beginWork()
+        defer { endWork() }
         do {
             let st = try await TVControl.setMute(host: host, muted: muted, timeoutSeconds: 3.0)
+            guard !Task.isCancelled, selectedDevice?.host == host else { return }
             status = st
             statusText = ""
             if let m = st.volumeMuted {
@@ -234,8 +281,25 @@ final class TVViewModel: ObservableObject {
                     suppressVolumeWriteback = false
                 }
             }
+        } catch is CancellationError {
+            return
         } catch {
             statusText = "Error: \(error.localizedDescription)"
         }
+    }
+
+    private func nextRefreshToken() -> UInt64 {
+        refreshToken &+= 1
+        return refreshToken
+    }
+
+    private func beginWork() {
+        workItemsInFlight += 1
+        isWorking = workItemsInFlight > 0
+    }
+
+    private func endWork() {
+        workItemsInFlight = max(0, workItemsInFlight - 1)
+        isWorking = workItemsInFlight > 0
     }
 }

@@ -14,8 +14,10 @@ Or build a standalone `.app` into `build/`:
 
 ```sh
 ./scripts/build_app.sh
-open ./build/TCLMenuRemote.app
+open "$(ls -td ./build/TCLMenuRemote_*.app | head -n 1)"
 ```
+
+Build outputs are timestamped, e.g. `TCLMenuRemote_20260216_182232.app`.
 
 ## Notes
 
