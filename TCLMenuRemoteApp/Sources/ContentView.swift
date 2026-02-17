@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var vm = TVViewModel()
+    @ObservedObject var vm: TVViewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -95,7 +95,9 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            vm.refreshDevices()
+            if vm.devices.isEmpty {
+                vm.refreshDevices()
+            }
         }
         .onChange(of: vm.selectedDeviceId) { _ in
             vm.selectionDidChange()
