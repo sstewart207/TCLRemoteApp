@@ -1,0 +1,24 @@
+name: TCLMenuRemote
+
+options:
+  deploymentTarget:
+    macOS: "13.0"
+
+targets:
+  TCLMenuRemote:
+    type: application
+    platform: macOS
+    sources:
+      - path: TCLMenuRemoteApp/Sources
+      - path: TCLMenuRemoteApp/Resources/tvctl.py
+        buildPhase: resources
+    info:
+      path: TCLMenuRemoteApp/Info.plist
+      properties:
+        CFBundleDisplayName: TCL Menu Remote
+        CFBundleName: TCLMenuRemote
+        LSUIElement: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.tclmenuremote
+        MACOSX_DEPLOYMENT_TARGET: 13.0

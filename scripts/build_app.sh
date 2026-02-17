@@ -1,0 +1,43 @@
+#!/bin/zsh
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+# Keep the generated Xcode project in sync with project.yml.
+xcodegen -c -q
+
+DERIVED="$ROOT_DIR/DerivedData"
+BUILD_OUT="$ROOT_DIR/build"
+
+rm -rf "$DERIVED" "$BUILD_OUT/TCLMenuRemote.app"
+mkdir -p "$BUILD_OUT"
+
+xcodebuild \
+  -project TCLMenuRemote.xcodeproj \
+  -scheme TCLMenuRemote \
+  -configuration Release \
+  -destination "platform=macOS" \
+  -derivedDataPath "$DERIVED" \
+  build \
+  >/dev/null
+
+cp -R "$DERIVED/Build/Products/Release/TCLMenuRemote.app" "$BUILD_OUT/"
+
+APP_PATH="$BUILD_OUT/TCLMenuRemote.app"
+PY_LIB_DIR="$APP_PATH/Contents/Resources/python/site-packages"
+PY_BIN="${PYTHON3_BIN:-$(command -v python3 || true)}"
+
+if [[ -z "$PY_BIN" ]]; then
+  echo "python3 not found. Install Python 3 or set PYTHON3_BIN."
+  exit 1
+fi
+
+rm -rf "$APP_PATH/Contents/Resources/python"
+mkdir -p "$PY_LIB_DIR"
+"$PY_BIN" -m pip install --upgrade --target "$PY_LIB_DIR" pychromecast >/dev/null
+
+# Re-sign after embedding Python site-packages.
+codesign --force --deep --sign - --timestamp=none "$APP_PATH"
+
+echo "Built: $APP_PATH"
