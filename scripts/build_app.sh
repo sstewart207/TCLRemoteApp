@@ -9,8 +9,11 @@ xcodegen -c -q
 
 DERIVED="$ROOT_DIR/DerivedData"
 BUILD_OUT="$ROOT_DIR/build"
+BUILD_TS="$(date +"%Y%m%d_%H%M%S")"
+APP_NAME="TCLMenuRemote_${BUILD_TS}.app"
+APP_PATH="$BUILD_OUT/$APP_NAME"
 
-rm -rf "$DERIVED" "$BUILD_OUT/TCLMenuRemote.app"
+rm -rf "$DERIVED"
 mkdir -p "$BUILD_OUT"
 
 xcodebuild \
@@ -22,9 +25,7 @@ xcodebuild \
   build \
   >/dev/null
 
-cp -R "$DERIVED/Build/Products/Release/TCLMenuRemote.app" "$BUILD_OUT/"
-
-APP_PATH="$BUILD_OUT/TCLMenuRemote.app"
+cp -R "$DERIVED/Build/Products/Release/TCLMenuRemote.app" "$APP_PATH"
 PY_LIB_DIR="$APP_PATH/Contents/Resources/python/site-packages"
 PY_BIN="${PYTHON3_BIN:-$(command -v python3 || true)}"
 
