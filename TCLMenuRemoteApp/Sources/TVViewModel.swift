@@ -40,6 +40,7 @@ final class TVViewModel: ObservableObject {
     init() {
         selectedDeviceId = UserDefaults.standard.string(forKey: "tclmenuremote.selectedDeviceId")
         lastSelectedHost = UserDefaults.standard.string(forKey: "tclmenuremote.selectedHost")
+        refreshDevices()
     }
 
     func refreshDevices() {
