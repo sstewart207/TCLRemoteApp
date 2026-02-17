@@ -41,6 +41,10 @@ struct ContentView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
+            Text("Current Volume: \(Int(vm.volumePercent))%\(vm.muted ? " (Muted)" : "")")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
             HStack(spacing: 8) {
                 Button("Power On") { vm.powerOn() }
                     .disabled(!vm.hasSelection || vm.isWorking)
