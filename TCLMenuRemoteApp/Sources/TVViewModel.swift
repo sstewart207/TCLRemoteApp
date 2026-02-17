@@ -42,7 +42,14 @@ final class TVViewModel: ObservableObject {
             defer { isWorking = false }
             do {
                 let previousSelection = selectedDeviceId
-                let list = try await TVControl.listDevices(timeoutSeconds: 2.5)
+                let firstPass = try await TVControl.listDevices(timeoutSeconds: 2.5)
+                let list: [TVDevice]
+                if firstPass.isEmpty {
+                    // mDNS/Cast discovery can miss first pass when app just launched.
+                    list = try await TVControl.listDevices(timeoutSeconds: 4.5)
+                } else {
+                    list = firstPass
+                }
                 devices = list.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
 
                 var desiredSelection = previousSelection

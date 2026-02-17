@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any, Dict, List, Tuple
 
 import pychromecast
@@ -34,21 +35,44 @@ def _connect(host: str, timeout: float) -> Tuple[Any, Any]:
 
 
 def cmd_list(timeout: float) -> None:
-    chromecasts, browser = pychromecast.get_chromecasts(timeout=timeout, tries=1, retry_wait=0)
-    try:
-        out: List[Dict[str, Any]] = []
-        for c in chromecasts:
-            info = c.cast_info
-            out.append(
-                {
-                    "name": c.name,
-                    "host": info.host,
-                    "uuid": str(info.uuid) if info.uuid else None,
-                }
-            )
-        _json(out)
-    finally:
-        browser.stop_discovery()
+    attempts = 3
+    end_by = time.monotonic() + max(0.5, timeout)
+    out: List[Dict[str, Any]] = []
+
+    for i in range(attempts):
+        remaining = end_by - time.monotonic()
+        if remaining <= 0:
+            break
+
+        chromecasts, browser = pychromecast.get_chromecasts(
+            timeout=max(0.4, remaining),
+            tries=2,
+            retry_wait=0.25,
+        )
+        try:
+            # Deduplicate by host across discovery attempts.
+            seen_hosts = {d["host"] for d in out}
+            for c in chromecasts:
+                info = c.cast_info
+                if info.host in seen_hosts:
+                    continue
+                out.append(
+                    {
+                        "name": c.name,
+                        "host": info.host,
+                        "uuid": str(info.uuid) if info.uuid else None,
+                    }
+                )
+                seen_hosts.add(info.host)
+        finally:
+            browser.stop_discovery()
+
+        if out:
+            break
+        if i < attempts - 1:
+            time.sleep(0.2)
+
+    _json(out)
 
 
 def _status_dict(cast: Any) -> Dict[str, Any]:
