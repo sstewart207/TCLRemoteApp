@@ -1,6 +1,6 @@
 # TCLMenuRemote
 
-Tiny macOS menu bar app to control a Google TV / Chromecast built-in device on your LAN.
+Tiny macOS menu bar app to control a Google TV / Chromecast built-in device on your LAN. Built with Swift and Python by Shane and GPT-5.3-Codex
 
 ## Build
 
