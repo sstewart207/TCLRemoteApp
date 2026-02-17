@@ -99,6 +99,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            vm.contentViewDidAppear()
             if vm.devices.isEmpty {
                 vm.refreshDevices()
             }
