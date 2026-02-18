@@ -72,9 +72,8 @@ enum TVControl {
     }
 
     private static func runJSON(args: [String], opTimeoutSeconds: TimeInterval) async throws -> Data {
-        // pychromecast discovery/connect regularly exceeds the requested op timeout due to python startup
-        // and zeroconf discovery overhead; keep the process timeout comfortably above it.
-        let processTimeoutSeconds = max(8.0, opTimeoutSeconds + 8.0)
+        // Keep process timeout slightly above op timeout so commands fail fast when connectivity is bad.
+        let processTimeoutSeconds = max(5.0, opTimeoutSeconds + 3.0)
         return try await Task.detached(priority: .userInitiated) {
             try runJSONSync(args: args, processTimeoutSeconds: processTimeoutSeconds)
         }.value
