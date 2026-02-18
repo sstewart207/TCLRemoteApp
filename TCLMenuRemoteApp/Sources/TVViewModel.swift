@@ -22,6 +22,7 @@ final class TVViewModel: ObservableObject {
     private var lastSelectedHost: String? = nil
     private var refreshToken: UInt64 = 0
     private var workItemsInFlight = 0
+    private var hasAppeared = false
 
     var hasSelection: Bool { selectedDevice != nil }
 
@@ -41,6 +42,10 @@ final class TVViewModel: ObservableObject {
         selectedDeviceId = UserDefaults.standard.string(forKey: "tclmenuremote.selectedDeviceId")
         lastSelectedHost = UserDefaults.standard.string(forKey: "tclmenuremote.selectedHost")
         refreshDevices()
+    }
+
+    func contentViewDidAppear() {
+        hasAppeared = true
     }
 
     func refreshDevices() {
@@ -83,10 +88,12 @@ final class TVViewModel: ObservableObject {
                     }
                 }
 
+                let selectionChanged = previousSelection != desiredSelection
                 selectedDeviceId = desiredSelection
 
                 // Avoid double-refresh: selection changes are handled by the view's onChange.
-                if previousSelection != desiredSelection {
+                // But before the view appears (launch-time discovery), we must refresh status here.
+                if selectionChanged, hasAppeared {
                     return
                 }
 
