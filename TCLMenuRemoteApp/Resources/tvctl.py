@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
 import pychromecast
 
@@ -15,23 +15,17 @@ def _json(obj: Any) -> None:
     sys.stdout.write("\n")
 
 
-def _connect(host: str, timeout: float) -> Tuple[Any, Any]:
-    chromecasts, browser = pychromecast.get_chromecasts(
-        known_hosts=[host],
+def _connect(host: str, timeout: float) -> Any:
+    # Use direct host connection for control commands.
+    # Re-running mDNS discovery on every command adds noticeable latency.
+    cast = pychromecast.get_chromecast_from_host(
+        (host, 8009, None, None, None),
         tries=1,
         retry_wait=0,
         timeout=timeout,
     )
-    if not chromecasts:
-        try:
-            browser.stop_discovery()
-        except Exception:
-            pass
-        raise RuntimeError(f"No Cast device found at {host}.")
-
-    cast = chromecasts[0]
     cast.wait(timeout=timeout)
-    return cast, browser
+    return cast
 
 
 def cmd_list(timeout: float) -> None:
@@ -88,34 +82,31 @@ def _status_dict(cast: Any) -> Dict[str, Any]:
 
 
 def cmd_status(host: str, timeout: float) -> None:
-    cast, browser = _connect(host, timeout)
+    cast = _connect(host, timeout)
     try:
         _json(_status_dict(cast))
     finally:
-        browser.stop_discovery()
         cast.disconnect()
 
 
 def cmd_set_volume(host: str, percent: float, timeout: float) -> None:
     level = max(0.0, min(1.0, percent / 100.0))
-    cast, browser = _connect(host, timeout)
+    cast = _connect(host, timeout)
     try:
         cast.set_volume(level)
         cast.wait(timeout=timeout)
         _json(_status_dict(cast))
     finally:
-        browser.stop_discovery()
         cast.disconnect()
 
 
 def cmd_set_mute(host: str, muted: bool, timeout: float) -> None:
-    cast, browser = _connect(host, timeout)
+    cast = _connect(host, timeout)
     try:
         cast.set_volume_muted(muted)
         cast.wait(timeout=timeout)
         _json(_status_dict(cast))
     finally:
-        browser.stop_discovery()
         cast.disconnect()
 
 
